@@ -77,10 +77,14 @@ class QuestApp:
         self.quests: Dict[str, Quest] = {}
         self.daily_plans: Dict[str, List[Task]] = defaultdict(list)
         self.time_log: Dict[str, List[Dict]] = defaultdict(list)
+        self.done_tasks: List[Dict] = []  # Track completed tasks
 
     def scan_vault(self):
         """Scan all markdown files for TODOs"""
-        todo_pattern = re.compile(r'^(-\s+\[([ xX])\]\s+(.+?)(?:\s*-\s*(.+))?$)', re.MULTILINE)
+        # Fixed regex: matches - [ ] or - [x] or - [X] 
+        # Format: - [ ] Task text - Quest hint (optional)
+        # Note: No MULTILINE flag - match line by line to prevent cross-line matching
+        todo_pattern = re.compile(r'^-\s+\[([xX ])\]\s+(\S.*?)(?:\s*-\s*(.+))?$')
 
         for root, dirs, files in os.walk(self.vault_path):
             # Skip hidden dirs and .git
@@ -98,12 +102,12 @@ class QuestApp:
                     for i, line in enumerate(lines, 1):
                         match = todo_pattern.match(line.strip())
                         if match:
-                            status, completed, text, quest_hint = match.groups()
+                            completed, text, quest_hint = match.groups()
                             task = Task(
-                                text=text,
+                                text=text.strip(),
                                 filepath=str(filepath),
                                 line_number=i,
-                                completed=bool(completed),
+                                completed=bool(completed.lower() == 'x'),
                                 quest=quest_hint.strip() if quest_hint else "Uncategorized"
                             )
                             self.tasks.append(task)
@@ -114,9 +118,6 @@ class QuestApp:
 
     def detect_quests(self):
         """Auto-detect Quests from existing quest files or task grouping"""
-        # Look for quest files
-        quest_file_pattern = re.compile(r'^##\s+(?!Quests?|To\s+Do|Tasks?|Summary)[A-Z][\w\s]{5,50}[:\-]?\s*$')
-
         for task in self.tasks:
             # Check if task mentions a quest
             if any(keyword in task.text.lower() for keyword in ['revenue', 'launch', 'hiring', 'project', 'goal']):
@@ -136,10 +137,10 @@ class QuestApp:
         # Reset daily plan
         self.daily_plans[date] = []
 
-        # Get upcoming tasks (not completed, not past due)
+        # Get upcoming tasks (not completed)
         upcoming = [t for t in self.tasks if not t.completed]
 
-        # Sort by priority and quest
+        # Sort by priority and time spent (ascending)
         priority_order = {'high': 0, 'medium': 1, 'low': 2}
         upcoming.sort(key=lambda t: (priority_order.get(t.priority, 1), t.time_spent))
 
@@ -186,7 +187,11 @@ class QuestApp:
                 "quest": task.quest,
                 "time_spent": task.time_spent
             }
-            # This would be written to a done.md file
+            self.done_tasks.append(done_entry)
+
+    def get_quest_progress(self):
+        """Return quest progress summary"""
+        return {name: q.progress() for name, q in self.quests.items()}
 
     def generate_output_files(self, output_dir: str = "./quest_output"):
         """Generate structured output files"""
@@ -198,7 +203,8 @@ class QuestApp:
         quests_dir.mkdir(exist_ok=True)
 
         for quest_name, quest in self.quests.items():
-            quest_file = quests_dir / f"{quest_name.lower().replace(' ', '_')}.md"
+            safe_name = quest_name.lower().replace(' ', '_').replace('/', '_')
+            quest_file = quests_dir / f"{safe_name}.md"
             content = f"""# Quest: {quest.name}
 
 **Description:** {quest.description}
@@ -214,7 +220,7 @@ class QuestApp:
                 status = "✅" if task.completed else "○"
                 content += f"- {status} {task.text}\n"
 
-            with open(quest_file, 'w') as f:
+            with open(quest_file, 'w', encoding='utf-8') as f:
                 f.write(content)
 
         # Generate daily plans
@@ -225,7 +231,28 @@ class QuestApp:
             daily_file = daily_dir / f"{date}.md"
             primary = tasks[0] if tasks else None
 
-            content = f"""# Daily Plan: {date} ({datetime.strptime(date, '%Y-%m-%d').strftime('%A')})
+            if primary is None:
+                content = f"""# Daily Plan: {date} ({datetime.strptime(date, '%Y-%m-%d').strftime('%A')})
+
+## 🎯 PRIMARY TASK (Single Task Focus)
+> No tasks scheduled for this day.
+
+## Other Tasks Today
+None scheduled.
+
+---
+## Weekly Review (Sundays)
+- [ ] All completed tasks review
+- [ ] Time tracking verification  
+- [ ] Quest progress analysis
+
+## Time Log
+
+| Time | Quest | Task | Duration |
+|------|-------|------|----------|
+"""
+            else:
+                content = f"""# Daily Plan: {date} ({datetime.strptime(date, '%Y-%m-%d').strftime('%A')})
 
 ## 🎯 PRIMARY TASK (Single Task Focus)
 > **Quest:** [[{primary.quest}]] 
@@ -236,28 +263,37 @@ class QuestApp:
 
 ## Other Tasks Today
 """
-            for i, task in enumerate(tasks[1:], 1):
-                content += f"- [ ] {task.text} (Quest: {task.quest})\n"
+                for i, task in enumerate(tasks[1:], 1):
+                    content += f"- [ ] {task.text} (Quest: {task.quest})\n"
 
-            content += """
----
+                content += """---
 ## Weekly Review (Sundays)
 - [ ] All completed tasks review
 - [ ] Time tracking verification  
 - [ ] Quest progress analysis
 
 ## Time Log
+
 | Time | Quest | Task | Duration |
 |------|-------|------|----------|
 """
 
-            with open(daily_file, 'w') as f:
+            with open(daily_file, 'w', encoding='utf-8') as f:
                 f.write(content)
 
         # Generate time log
         time_log_file = output_path / "time-log.json"
-        with open(time_log_file, 'w') as f:
+        with open(time_log_file, 'w', encoding='utf-8') as f:
             json.dump(dict(self.time_log), f, indent=2)
+
+        # Generate done list
+        if self.done_tasks:
+            done_file = output_path / "done.md"
+            done_content = "# Done Tasks\n\n"
+            for entry in sorted(self.done_tasks, key=lambda x: x["date"], reverse=True):
+                done_content += f"- [x] {entry['task']} (Quest: {entry['quest']}, {entry['time_spent']}min) -- {entry['date']}\n"
+            with open(done_file, 'w', encoding='utf-8') as f:
+                f.write(done_content)
 
         print(f"Generated output in {output_path}")
         return str(output_path)
@@ -311,13 +347,20 @@ class QuestGUI:
 
     def generate_quests(self):
         self.app.detect_quests()
+        self.app.generate_daily_plan()  # Generate plan before output
         output = self.app.generate_output_files()
         messagebox.showinfo("Erfolg", f"Quest System erstellt in:\n{output}")
 
     def save_time(self):
         try:
             minutes = int(self.time_entry.get())
-            # Would track time for selected task
+            # Track time for selected task
+            selected = self.tasks_list.curselection()
+            if selected and self.app.tasks:
+                task_idx = selected[0]
+                if task_idx < len(self.app.tasks):
+                    today = datetime.now().strftime("%Y-%m-%d")
+                    self.app.log_time(today, task_idx, minutes)
             self.time_entry.delete(0, tk.END)
         except ValueError:
             messagebox.showerror("Fehler", "Bitte gültige Zeit eintragen")
@@ -344,6 +387,7 @@ def main():
             app = QuestApp(args.vault_path)
             app.scan_vault()
             app.detect_quests()
+            app.generate_daily_plan()  # Generate plan before output
             output = app.generate_output_files()
             print(f"\nAusgabe erstellt: {output}")
 
