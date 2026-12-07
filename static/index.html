@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quest</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand"><span class="dot"></span>Quest</div>
+  <nav class="tabs">
+    <button data-view="board" class="active">Board</button>
+    <button data-view="focus">Fokus</button>
+    <button data-view="done">Erledigt</button>
+    <button data-view="stats">Woche</button>
+  </nav>
+  <div class="right">
+    <span id="vaultlabel" class="muted"></span>
+    <button id="rescan" title="Vault neu einlesen">↻ Scannen</button>
+  </div>
+</header>
+
+<main>
+  <section id="view-board" class="view active">
+    <div class="board" id="board"></div>
+  </section>
+
+  <section id="view-focus" class="view">
+    <div class="focus" id="focus"></div>
+  </section>
+
+  <section id="view-done" class="view">
+    <div class="done-wrap" id="done"></div>
+  </section>
+
+  <section id="view-stats" class="view">
+    <div class="stats-wrap" id="stats"></div>
+  </section>
+</main>
+
+<div id="toast" class="toast"></div>
+
+<script src="/app.js"></script>
+</body>
+</html>

@@ -1,111 +1,85 @@
-# Quest App - Lokaler Task Manager
+# Quest
 
-Ein lokaler Task Manager für Ubuntu, der Obsidian Vaults in ein Quest-ähnliches System umwandelt.
+Lokaler Task-Manager für Obsidian-Vaults im Stil der Quest-App aus dem Video
+(Daily Planning statt Time-Blocking). Läuft als kleiner Python-Server, das
+Frontend ist eine Web-App im Browser — Drag-and-Drop, Timer, Fokus-Screen.
 
-## Features
+Keine Abhängigkeiten außer Python 3.10+ (nur Standardbibliothek).
 
-- 📂 Scannt alle TODOs (`-[ ]`) aus deinem Obsidian Vault
-- 🎯 Quest-Aligment (Tasks nach Zielen gruppieren)
-- 📅 Drag-and-Drop Tagesplanung (via TODO-Listen)
-- ⏱️ Zeit-Tracking
-- ✅ Done-Liste
-- 📊 Wochen-Review
-
-## Installation
+## Start
 
 ```bash
-cd /pfad/zu/quest-app
-chmod +x install.sh
-./install.sh
-python3 quest_app.py /pfad/zu/dem/obsidian/vault
+./quest.sh ~/Documents/obsidian-vault
 ```
 
-## Anwendung
+Öffnet http://127.0.0.1:8765. Anderer Port:
 
-### 1. Vault öffnen
-Starte die App mit deinem Vault-Pfad:
 ```bash
-python3 quest_app.py ~/Documents/obsidian-vault
+python3 server.py --vault ~/Documents/obsidian-vault --port 9000
 ```
 
-### 2. Quest-Extraktion
-Die App erkennt automatisch:
-- Quest-Dateien im Vault
-- Tasks nach Schlüsselwörtern (Revenue, Launch, Hiring)
-- Verknüpfungen zwischen Tasks
+## Was es macht
 
-### 3. Daily Plan erstellen
-Für jeden Tag erstellt die App:
-```
-daily/2026-11-28.md
-├── 🎯 PRIMARY TASK (Single Task Focus)
-├── Weitere Tasks für den Tag
-└── Zeit-Log
-```
+Der Vault ist die Quelle der Wahrheit für Aufgaben und Erledigt-Status:
 
-### 4. Zeit tracken
-Klicke auf "Zeit tracken" oder markiere Tasks als erledigt.
-
-## Ausgabe-Ordnerstruktur
-
-```
-quest_output/
-├── quests/
-│   ├── revenue_goal.md
-│   ├── product_launch.md
-│   └── team_hiring.md
-├── daily/
-│   ├── 2026-11-28.md
-│   └── 2026-11-29.md
-└── time-log.json
-```
-
-## Beispiel-Output
-
-### Quest-Datei (`quests/revenue_goal.md`)
 ```markdown
-# Quest: Revenue Goal
-
-**Hours Target:** 40h
-**Hours Logged:** 25h
-**Progress:** 62.5%
-
-## Tasks
-- [ ] Bachelor Thesis Schreiben
-- [ ] Kundenakquise durchführen
+- [ ] Kundenakquise: 5 Mails schreiben #quest/Revenue
+- [x] Team-Meeting vorbereiten #quest/Hiring
+- [ ] Steuerunterlagen zusammenstellen
 ```
 
-### Daily Plan (`daily/2026-11-28.md`)
-```markdown
-# Daily Plan: 2026-11-28 (Friday)
+- `- [ ]` offen, `- [x]` erledigt — beides wird eingelesen
+- `#quest/Name` ordnet die Aufgabe einem Quest zu (Farbe wird automatisch vergeben)
+- Erledigt-Häkchen in der App schreibt **direkt in die .md-Datei zurück**
+- Der `Templates/`-Ordner und leere Checkboxen werden ignoriert
 
-## 🎯 PRIMARY TASK
-> **Quest:** [[Revenue Goal]]
-> **Time Budget:** 2h
+Alles, was nur die Planung betrifft (welcher Tag, Reihenfolge, Zeiten, Notizen),
+liegt in `data/state.json` — der Vault bleibt sauber.
 
-**📝 Bachelor Thesis Kapitel 3 schreiben**
-⏰ Status: [ ]
+## Die vier Ansichten
 
-## Other Tasks
-- [ ] E-Mails beantworten
-- [ ] Team-Meeting vorbereiten
+**Board** — Spalten: Backlog, heute, morgen und jeder weitere Tag mit Aufgaben.
+Karten per Drag-and-Drop verschieben; auf eine andere Karte fallen lässt sie
+davor einsortieren. `⋯` öffnet Quest- und Tagesauswahl.
+
+**Fokus** — genau eine Aufgabe, Timer mit Start/Pause (Leertaste), Notizfeld,
+`Fertig` hakt sie im Vault ab und zieht die nächste nach. `Später` schiebt auf morgen.
+
+**Erledigt** — Done-Liste statt To-Do-Liste, gruppiert nach Tag, mit Zeiten und
+`↺` zum Wiederöffnen.
+
+**Woche** — investierte Zeit pro Quest (Input-Ziel statt Output-Ziel),
+optional mit Soll-Stunden pro Quest.
+
+## Die sechs Prinzipien aus dem Video
+
+- Immer nur **eine** Aufgabe sichtbar → Fokus-Screen
+- **Zeit messen** statt schätzen → Timer schreibt Sekunden pro Aufgabe mit
+- **Done-Liste** statt To-Do-Liste → eigene Ansicht
+- **Ritualisierte Reflexion** → Wochenansicht mit Quest-Stunden
+- **Input statt Output** → gemessen wird investierte Zeit, nicht Ergebnis
+- **Vertikale Kohärenz** → Aufgaben hängen über Quests an den übergeordneten Zielen
+
+Tasks werden nach Tag geplant und innerhalb des Tages in eine Reihenfolge
+gebracht — nicht nach Uhrzeit. Kein Time-Blocking.
+
+## Dateien
+
+```
+quest_core.py    Vault parsen, State, Rückschreiben
+server.py        HTTP-Server + JSON-API (stdlib)
+static/          Frontend (HTML/CSS/JS, kein Build-Schritt)
+data/state.json  Tag, Reihenfolge, Zeiten, Notizen (gitignored)
 ```
 
-## The 6 Principles
+## API
 
-1. **Einzelne Aufgabe sichtbar** - Im Fokus-Task immer nur 1 Hauptaufgabe
-2. **Zeit messen** - Automatische Zeit-Erfassung
-3. **Done-Liste** - Erledigte Tasks sammeln
-4. **Ritualisierte Reflexion** - Wöchentliche Reviews
-5. **Input statt Output** - Stunden statt Ergebnisse
-6. **Vertikale Kohärenz** - Tasks zu Quests zuordnen
+`GET /api/state` · `POST /api/task/{toggle,move,quest,notes,time}` ·
+`POST /api/quest` · `POST /api/scan`
 
-## Systemanforderungen
+## Grenzen
 
-- Python 3.8+
-- Ubuntu 20.04+ (oder anderes Linux mit Tkinter)
-- Obsidian Vault im Zugriff
-
-## Lizenz
-
-MIT - Open Source, frei für alle Anpassungen
+- Kein Sync zwischen Geräten — dafür ist der Vault da (Obsidian Git)
+- Timer läuft im Browser; schließt du den Tab, ist die laufende Session weg
+  (bereits pausierte Zeit ist gespeichert)
+- Sehr große Vaults: jede Anfrage scannt alle .md-Dateien (~ms bei einigen Hundert)
